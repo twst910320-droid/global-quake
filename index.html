@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="全球地震">
+  <meta name="theme-color" content="#0f172a">
+  <title>全球即時地震監測</title>
+  <link rel="manifest" href="./manifest.json">
+  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='112' fill='%230f172a'/%3E%3Ccircle cx='256' cy='256' r='160' fill='none' stroke='%23ef4444' stroke-width='20' opacity='0.35'/%3E%3Ccircle cx='256' cy='256' r='105' fill='none' stroke='%23f97316' stroke-width='24' opacity='0.7'/%3E%3Ccircle cx='256' cy='256' r='48' fill='%23ef4444'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --mag-low: #facc15;
+      --mag-mid: #f97316;
+      --mag-high: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100dvh;
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans TC", sans-serif;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: var(--bg);
+      padding: calc(env(safe-area-inset-top, 0px) + 10px) 12px 10px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 1000;
+    }
+
+    .top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .title-group {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 17px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+    }
+
+    .status-text {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .controls {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .controls::-webkit-scrollbar {
+      display: none;
+    }
+
+    select, button {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 13px;
+      font-family: inherit;
+      outline: none;
+      white-space: nowrap;
+    }
+
+    button {
+      cursor: pointer;
+      font-weight: 500;
+      transition: background 0.15s;
+    }
+
+    button:active {
+      background: #334155;
+    }
+
+    .btn-accent {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    #map-wrapper {
+      position: relative;
+      flex: 1;
+      min-height: 45%;
+      width: 100%;
+    }
+
+    #map {
+      width: 100%;
+      height: 100%;
+      background: #090d16;
+    }
+
+    .map-overlay-btns {
+      position: absolute;
+      right: 10px;
+      bottom: 14px;
+      z-index: 800;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .map-overlay-btns button {
+      background: rgba(15, 23, 42, 0.88);
+      backdrop-filter: blur(6px);
+      padding: 7px 11px;
+      font-size: 12px;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+    }
+
+    .list-header {
+      background: var(--panel);
+      padding: 8px 14px;
+      font-size: 12px;
+      color: var(--muted);
+      border-top: 1px solid var(--border);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    #quake-list {
+      height: 40%;
+      overflow-y: auto;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: env(safe-area-inset-bottom, 16px);
+      background: var(--bg);
+    }
+
+    .quake-item {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 11px 14px;
+      border-bottom: 1px solid rgba(51, 65, 85, 0.6);
+      cursor: pointer;
+      transition: background 0.15s;
+    }
+
+    .quake-item:active, .quake-item.active {
+      background: var(--panel);
+    }
+
+    .mag-badge {
+      min-width: 48px;
+      height: 48px;
+      border-radius: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      font-weight: 800;
+      color: #0f172a;
+      flex-shrink: 0;
+    }
+
+    .mag-low { background: var(--mag-low); }
+    .mag-mid { background: var(--mag-mid); color: #fff; }
+    .mag-high { background: var(--mag-high); color: #fff; box-shadow: 0 0 12px rgba(239, 68, 68, 0.5); }
+
+    .quake-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .quake-place {
+      font-size: 14px;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      margin-bottom: 4px;
+    }
+
+    .quake-meta {
+      font-size: 12px;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .tag-tsunami {
+      background: #ef4444;
+      color: #fff;
+      font-size: 10px;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .empty-msg {
+      text-align: center;
+      padding: 36px 20px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    /* Leaflet Popup Dark Theme */
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+    }
+
+    .leaflet-popup-content {
+      margin: 10px 12px;
+      line-height: 1.5;
+      font-size: 13px;
+    }
+
+    .popup-title {
+      font-weight: 700;
+      font-size: 14px;
+      margin-bottom: 4px;
+    }
+
+    .popup-link {
+      display: inline-block;
+      margin-top: 6px;
+      color: var(--accent);
+      text-decoration: none;
+      font-size: 12px;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="top-row">
+      <div class="title-group">
+        <h1>全球地震</h1>
+        <span id="status" class="status-text">載入中...</span>
+      </div>
+      <button id="btn-refresh" class="btn-accent" onclick="fetchQuakes()">更新</button>
+    </div>
+    <div class="controls">
+      <select id="time-select" onchange="fetchQuakes()">
+        <option value="hour">過去 1 小時</option>
+        <option value="day" selected>過去 24 小時</option>
+        <option value="week">過去 7 天</option>
+        <option value="month">過去 30 天</option>
+      </select>
+      <select id="mag-select" onchange="fetchQuakes()">
+        <option value="2.5">規模 2.5+</option>
+        <option value="4.5" selected>規模 4.5+</option>
+        <option value="6.0">規模 6.0+</option>
+      </select>
+    </div>
+  </header>
+
+  <div id="map-wrapper">
+    <div id="map"></div>
+    <div class="map-overlay-btns">
+      <button onclick="focusTaiwan()">台灣周邊</button>
+      <button onclick="focusGlobal()">全球視角</button>
+    </div>
+  </div>
+
+  <div class="list-header">
+    <span id="quake-count">共 0 筆資料</span>
+    <span>點選項目定位震央</span>
+  </div>
+
+  <div id="quake-list">
+    <div class="empty-msg">正在抓取 USGS 即時資料...</div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    // 初始化地圖（預設聚焦西太平洋與台灣）
+    const map = L.map('map', {
+      center: [23.8, 121.0],
+      zoom: 4,
+      zoomControl: false,
+      worldCopyJump: true
+    });
+
+    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+      attribution: '&copy; OpenStreetMap &copy; CARTO | 資料: USGS',
+      subdomains: 'abcd',
+      maxZoom: 18
+    }).addTo(map);
+
+    const markerLayer = L.layerGroup().addTo(map);
+    const markerMap = new Map();
+
+    function focusTaiwan() {
+      map.flyTo([23.8, 121.0], 6, { duration: 0.9 });
+    }
+
+    function focusGlobal() {
+      map.flyTo([20, 130], 2, { duration: 0.9 });
+    }
+
+    function getMagStyle(mag) {
+      if (mag >= 6.0) return { color: '#ef4444', class: 'mag-high', radius: Math.min(22, mag * 2.8) };
+      if (mag >= 4.5) return { color: '#f97316', class: 'mag-mid', radius: mag * 2.1 };
+      return { color: '#facc15', class: 'mag-low', radius: Math.max(5, mag * 1.8) };
+    }
+
+    function formatTWTime(timestamp) {
+      return new Intl.DateTimeFormat('zh-TW', {
+        timeZone: 'Asia/Taipei',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).format(new Date(timestamp));
+    }
+
+    function formatRelativeTime(timestamp) {
+      const diffSec = Math.floor((Date.now() - timestamp) / 1000);
+      if (diffSec < 60) return '剛剛';
+      const diffMin = Math.floor(diffSec / 60);
+      if (diffMin < 60) return `${diffMin} 分鐘前`;
+      const diffHr = Math.floor(diffMin / 60);
+      if (diffHr < 24) return `${diffHr} 小時前`;
+      const diffDay = Math.floor(diffHr / 24);
+      return `${diffDay} 天前`;
+    }
+
+    function getFeedUrl(timeVal, magVal) {
+      // 6.0+ 從 4.5 的資料集抓取後再前端過濾，速度快且省流量
+      const feedMag = (magVal === '6.0') ? '4.5' : magVal;
+      return `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${feedMag}_${timeVal}.geojson`;
+    }
+
+    async function fetchQuakes() {
+      const timeVal = document.getElementById('time-select').value;
+      const magVal = document.getElementById('mag-select').value;
+      const minMag = parseFloat(magVal);
+      const statusEl = document.getElementById('status');
+      const cacheKey = `quake_cache_${timeVal}_${magVal}`;
+
+      statusEl.textContent = '更新中...';
+
+      try {
+        const url = getFeedUrl(timeVal, magVal);
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Network error');
+        const data = await res.json();
+
+        const features = data.features.filter(f => (f.properties.mag ?? 0) >= minMag);
+        localStorage.setItem(cacheKey, JSON.stringify({
+          savedAt: Date.now(),
+          features: features.slice(0, 300) // 避免快取過大
+        }));
+
+        renderData(features);
+        statusEl.textContent = `更新於 ${formatTWTime(Date.now()).split(' ')[1]}`;
+      } catch (err) {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          renderData(parsed.features);
+          statusEl.textContent = `離線快取 (${formatRelativeTime(parsed.savedAt)})`;
+        } else {
+          statusEl.textContent = '無法連線';
+          document.getElementById('quake-list').innerHTML =
+            '<div class="empty-msg">無法取得地震資料，請檢查網路連線後再試。</div>';
+        }
+      }
+    }
+
+    function renderData(features) {
+      markerLayer.clearLayers();
+      markerMap.clear();
+
+      const listEl = document.getElementById('quake-list');
+      const countEl = document.getElementById('quake-count');
+      countEl.textContent = `共 ${features.length} 筆資料`;
+
+      if (features.length === 0) {
+        listEl.innerHTML = '<div class="empty-msg">此條件範圍內沒有地震紀錄</div>';
+        return;
+      }
+
+      const fragment = document.createDocumentFragment();
+
+      features.forEach((f, idx) => {
+        const { mag, place, time, tsunami, url } = f.properties;
+        const [lng, lat, depth] = f.geometry.coordinates;
+        const magText = mag !== null ? mag.toFixed(1) : 'N/A';
+        const depthText = depth !== null ? `${depth.toFixed(1)} km` : '未知';
+        const style = getMagStyle(mag ?? 0);
+        const id = f.id || `q_${idx}`;
+
+        // 地圖標記
+        const marker = L.circleMarker([lat, lng], {
+          radius: style.radius,
+          fillColor: style.color,
+          color: tsunami === 1 ? '#ffffff' : style.color,
+          weight: tsunami === 1 ? 2.5 : 1,
+          opacity: 0.9,
+          fillOpacity: 0.65
+        });
+
+        const popupHtml = `
+          <div class="popup-title">M ${magText}｜${place || '未知地點'}</div>
+          <div>時間：${formatTWTime(time)} (${formatRelativeTime(time)})</div>
+          <div>深度：${depthText}</div>
+          <div>座標：${lat.toFixed(2)}, ${lng.toFixed(2)}</div>
+          ${tsunami === 1 ? '<div style="margin-top:4px;"><span class="tag-tsunami">海嘯警報</span></div>' : ''}
+          ${url ? `<a class="popup-link" href="${url}" target="_blank" rel="noopener">USGS 詳細報告 →</a>` : ''}
+        `;
+        marker.bindPopup(popupHtml);
+        marker.addTo(markerLayer);
+        markerMap.set(id, { marker, lat, lng });
+
+        // 清單項目
+        const item = document.createElement('div');
+        item.className = 'quake-item';
+        item.innerHTML = `
+          <div class="mag-badge ${style.class}">${magText}</div>
+          <div class="quake-info">
+            <div class="quake-place">${place || '未知地點'}</div>
+            <div class="quake-meta">
+              <span>${formatRelativeTime(time)}</span>
+              <span>深度 ${depthText}</span>
+              <span>${formatTWTime(time)}</span>
+              ${tsunami === 1 ? '<span class="tag-tsunami">海嘯</span>' : ''}
+            </div>
+          </div>
+        `;
+
+        item.addEventListener('click', () => {
+          document.querySelectorAll('.quake-item.active').forEach(el => el.classList.remove('active'));
+          item.classList.add('active');
+          const target = markerMap.get(id);
+          if (target) {
+            map.flyTo([target.lat, target.lng], Math.max(map.getZoom(), 6), { duration: 0.8 });
+            target.marker.openPopup();
+          }
+        });
+
+        fragment.appendChild(item);
+      });
+
+      listEl.innerHTML = '';
+      listEl.appendChild(fragment);
+    }
+
+    // 註冊 Service Worker
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    // 初始載入
+    fetchQuakes();
+  </script>
+</body>
+</html>
