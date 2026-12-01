@@ -1,4 +1,4 @@
-const CACHE_NAME = 'global-quake-v3';
+const CACHE_NAME = 'global-quake-v4';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -26,16 +26,17 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const url = event.request.url;
 
-  // 地震即時資料與地圖圖磚直接走網路
+  // 地震即時資料、板塊 GeoJSON 與地圖圖磚直接走網路
   if (
     url.includes('earthquake.usgs.gov') ||
     url.includes('arcgisonline.com') ||
-    url.includes('tile.openstreetmap.org')
+    url.includes('tile.openstreetmap.org') ||
+    url.includes('tectonicplates')
   ) {
     return;
   }
 
-  // 網頁本體改採「網路優先」，有更新時重新整理立刻生效，離線才讀快取
+  // 網頁本體採網路優先，確保更新立即生效
   event.respondWith(
     fetch(event.request)
       .then(res => {

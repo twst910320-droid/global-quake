@@ -116,7 +116,7 @@
     button {
       cursor: pointer;
       font-weight: 500;
-      transition: background 0.15s;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
     }
 
     button:active {
@@ -157,6 +157,11 @@
       padding: 7px 11px;
       font-size: 12px;
       box-shadow: 0 2px 8px rgba(0,0,0,0.45);
+    }
+
+    .map-overlay-btns button.active-toggle {
+      border-color: #22d3ee;
+      color: #22d3ee;
     }
 
     .list-header {
@@ -283,7 +288,7 @@
     <div class="top-row">
       <div class="title-group">
         <h1>全球地震</h1>
-        <span class="version-badge">v1.3</span>
+        <span class="version-badge">v1.4</span>
         <span id="status" class="status-text">載入中...</span>
       </div>
       <button id="btn-refresh" class="btn-accent" onclick="fetchQuakes()">更新</button>
@@ -306,6 +311,7 @@
   <div id="map-wrapper">
     <div id="map"></div>
     <div class="map-overlay-btns">
+      <button id="btn-plates" class="active-toggle" onclick="togglePlates()">板塊：開</button>
       <button id="btn-layer" onclick="toggleMapLayer()">切換街道圖</button>
       <button onclick="focusTaiwan()">台灣周邊</button>
       <button onclick="focusGlobal()">全球視角</button>
@@ -331,11 +337,15 @@
       worldCopyJump: true
     });
 
+    // 建立獨立圖層順序：板塊線在震央圓點下方，避免擋到點擊震央
+    map.createPane('platesPane');
+    map.getPane('platesPane').style.zIndex = 380;
+
     // 真實衛星地圖（Esri World Imagery + 國界地名標註，免 API Key）
     const satelliteImagery = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       {
-        attribution: 'Tiles &copy; Esri | 資料: USGS',
+        attribution: 'Tiles &copy; Esri | 板塊: PB2002 | 資料: USGS',
         maxZoom: 18
       }
     );
@@ -354,14 +364,122 @@
     const streetLayer = L.tileLayer(
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
       {
-        attribution: '&copy; OpenStreetMap | 資料: USGS',
+        attribution: '&copy; OpenStreetMap | 板塊: PB2002 | 資料: USGS',
         maxZoom: 18
       }
     );
 
-    // 預設使用真實衛星地圖
     let currentMode = 'satellite';
     satelliteGroup.addTo(map);
+
+    // 板塊邊界圖層
+    let platesGeoLayer = null;
+    let platesVisible = true;
+    const PLATES_CACHE_KEY = 'tectonic_plates_pb2002_v1';
+    const PLATES_URLS = [
+      'https://cdn.jsdelivr.net/gh/fraxen/tectonicplates@master/GeoJSON/PB2002_boundaries.json',
+      'https://raw.githubusercontent.com/fraxen/tectonicplates/master/GeoJSON/PB2002_boundaries.json'
+    ];
+
+    function getPlateStyle() {
+      // 衛星圖用亮青色、街道圖用深紫紅色，確保兩種底圖都清楚
+      return currentMode === 'satellite'
+        ? { color: '#22d3ee', weight: 1.8, opacity: 0.85, dashArray: '6, 4' }
+        : { color: '#9333ea', weight: 2.0, opacity: 0.85, dashArray: '6, 4' };
+    }
+
+    // 複製跨換日線的經度（-360 / +360），讓太平洋火環帶連續不中斷
+    function shiftCoords(coords, offset) {
+      if (typeof coords[0] === 'number') {
+        return [coords[0] + offset, coords[1]];
+      }
+      return coords.map(c => shiftCoords(c, offset));
+    }
+
+    function expandGeoJSONWorldWrap(geojson) {
+      const expanded = [];
+      for (const f of geojson.features) {
+        expanded.push(f);
+        if (f.geometry && f.geometry.coordinates) {
+          for (const offset of [-360, 360]) {
+            expanded.push({
+              type: 'Feature',
+              properties: f.properties,
+              geometry: {
+                type: f.geometry.type,
+                coordinates: shiftCoords(f.geometry.coordinates, offset)
+              }
+            });
+          }
+        }
+      }
+      return { type: 'FeatureCollection', features: expanded };
+    }
+
+    function renderPlatesLayer(geojson) {
+      if (platesGeoLayer) {
+        map.removeLayer(platesGeoLayer);
+      }
+      const wrapped = expandGeoJSONWorldWrap(geojson);
+      platesGeoLayer = L.geoJSON(wrapped, {
+        pane: 'platesPane',
+        style: () => getPlateStyle(),
+        onEachFeature: (feature, layer) => {
+          const name = feature.properties && feature.properties.Name;
+          if (name) {
+            layer.bindPopup(`<div class="popup-title">板塊邊界</div><div>代碼：${name}</div>`);
+          }
+        }
+      });
+
+      if (platesVisible) {
+        platesGeoLayer.addTo(map);
+      }
+    }
+
+    async function loadTectonicPlates() {
+      // 先嘗試讀取本地快取，加快顯示速度
+      try {
+        const cached = localStorage.getItem(PLATES_CACHE_KEY);
+        if (cached) {
+          renderPlatesLayer(JSON.parse(cached));
+          return;
+        }
+      } catch (e) {}
+
+      for (const url of PLATES_URLS) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const data = await res.json();
+          try {
+            localStorage.setItem(PLATES_CACHE_KEY, JSON.stringify(data));
+          } catch (e) {}
+          renderPlatesLayer(data);
+          return;
+        } catch (err) {}
+      }
+    }
+
+    function togglePlates() {
+      const btn = document.getElementById('btn-plates');
+      platesVisible = !platesVisible;
+      if (platesVisible) {
+        btn.textContent = '板塊：開';
+        btn.classList.add('active-toggle');
+        if (platesGeoLayer) {
+          platesGeoLayer.addTo(map);
+        } else {
+          loadTectonicPlates();
+        }
+      } else {
+        btn.textContent = '板塊：關';
+        btn.classList.remove('active-toggle');
+        if (platesGeoLayer) {
+          map.removeLayer(platesGeoLayer);
+        }
+      }
+    }
 
     function toggleMapLayer() {
       const btn = document.getElementById('btn-layer');
@@ -375,6 +493,9 @@
         satelliteGroup.addTo(map);
         currentMode = 'satellite';
         btn.textContent = '切換街道圖';
+      }
+      if (platesGeoLayer) {
+        platesGeoLayer.setStyle(getPlateStyle());
       }
     }
 
@@ -544,7 +665,8 @@
       });
     }
 
-    // 初始載入
+    // 初始載入板塊與地震資料
+    loadTectonicPlates();
     fetchQuakes();
   </script>
 </body>
