@@ -1,4 +1,4 @@
-const CACHE_NAME = 'global-quake-v5';
+const CACHE_NAME = 'global-quake-v6';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -26,7 +26,6 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   const url = event.request.url;
 
-  // 地震即時資料、板塊 GeoJSON 與地圖圖磚直接走網路
   if (
     url.includes('earthquake.usgs.gov') ||
     url.includes('arcgisonline.com') ||
@@ -36,7 +35,6 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 網頁本體採網路優先，確保更新立即生效
   event.respondWith(
     fetch(event.request)
       .then(res => {
