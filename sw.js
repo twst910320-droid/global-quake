@@ -1,4 +1,4 @@
-const CACHE_NAME = 'global-quake-v1';
+const CACHE_NAME = 'global-quake-v2';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -27,7 +27,7 @@ self.addEventListener('fetch', event => {
   const url = event.request.url;
 
   // 地震即時資料與地圖圖磚直接走網路
-  if (url.includes('earthquake.usgs.gov') || url.includes('basemaps.cartocdn.com')) {
+  if (url.includes('earthquake.usgs.gov') || url.includes('tile.openstreetmap.org')) {
     return;
   }
 

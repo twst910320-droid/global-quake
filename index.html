@@ -129,6 +129,11 @@
       background: #090d16;
     }
 
+    /* 將免費 OpenStreetMap 圖磚轉為深色風格，不影響震央標記顏色 */
+    .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) grayscale(20%);
+    }
+
     .map-overlay-btns {
       position: absolute;
       right: 10px;
@@ -317,9 +322,9 @@
       worldCopyJump: true
     });
 
-    L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-      attribution: '&copy; OpenStreetMap &copy; CARTO | 資料: USGS',
-      subdomains: 'abcd',
+    // 改用免 API Key 的 OpenStreetMap 圖磚
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap | 資料: USGS',
       maxZoom: 18
     }).addTo(map);
 
@@ -363,7 +368,6 @@
     }
 
     function getFeedUrl(timeVal, magVal) {
-      // 6.0+ 從 4.5 的資料集抓取後再前端過濾，速度快且省流量
       const feedMag = (magVal === '6.0') ? '4.5' : magVal;
       return `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${feedMag}_${timeVal}.geojson`;
     }
@@ -386,7 +390,7 @@
         const features = data.features.filter(f => (f.properties.mag ?? 0) >= minMag);
         localStorage.setItem(cacheKey, JSON.stringify({
           savedAt: Date.now(),
-          features: features.slice(0, 300) // 避免快取過大
+          features: features.slice(0, 300)
         }));
 
         renderData(features);
@@ -428,14 +432,13 @@
         const style = getMagStyle(mag ?? 0);
         const id = f.id || `q_${idx}`;
 
-        // 地圖標記
         const marker = L.circleMarker([lat, lng], {
           radius: style.radius,
           fillColor: style.color,
           color: tsunami === 1 ? '#ffffff' : style.color,
           weight: tsunami === 1 ? 2.5 : 1,
           opacity: 0.9,
-          fillOpacity: 0.65
+          fillOpacity: 0.7
         });
 
         const popupHtml = `
@@ -450,7 +453,6 @@
         marker.addTo(markerLayer);
         markerMap.set(id, { marker, lat, lng });
 
-        // 清單項目
         const item = document.createElement('div');
         item.className = 'quake-item';
         item.innerHTML = `
