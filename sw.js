@@ -1,4 +1,4 @@
-const CACHE_NAME = 'global-quake-v4';
+const CACHE_NAME = 'global-quake-v5';
 const STATIC_ASSETS = [
   './',
   './index.html',
