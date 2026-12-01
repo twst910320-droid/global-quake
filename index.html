@@ -61,8 +61,9 @@
 
     .title-group {
       display: flex;
-      align-items: baseline;
-      gap: 8px;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
     }
 
     h1 {
@@ -70,6 +71,17 @@
       font-size: 17px;
       font-weight: 700;
       letter-spacing: 0.5px;
+    }
+
+    .version-badge {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      padding: 1px 6px;
+      border-radius: 999px;
+      line-height: 1.4;
     }
 
     .status-text {
@@ -126,18 +138,13 @@
     #map {
       width: 100%;
       height: 100%;
-      background: #090d16;
-    }
-
-    /* 將免費 OpenStreetMap 圖磚轉為深色風格，不影響震央標記顏色 */
-    .leaflet-tile-pane {
-      filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) grayscale(20%);
+      background: #0b192c;
     }
 
     .map-overlay-btns {
       position: absolute;
       right: 10px;
-      bottom: 14px;
+      bottom: 22px;
       z-index: 800;
       display: flex;
       flex-direction: column;
@@ -145,11 +152,11 @@
     }
 
     .map-overlay-btns button {
-      background: rgba(15, 23, 42, 0.88);
+      background: rgba(15, 23, 42, 0.86);
       backdrop-filter: blur(6px);
       padding: 7px 11px;
       font-size: 12px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+      box-shadow: 0 2px 8px rgba(0,0,0,0.45);
     }
 
     .list-header {
@@ -276,6 +283,7 @@
     <div class="top-row">
       <div class="title-group">
         <h1>全球地震</h1>
+        <span class="version-badge">v1.3</span>
         <span id="status" class="status-text">載入中...</span>
       </div>
       <button id="btn-refresh" class="btn-accent" onclick="fetchQuakes()">更新</button>
@@ -298,6 +306,7 @@
   <div id="map-wrapper">
     <div id="map"></div>
     <div class="map-overlay-btns">
+      <button id="btn-layer" onclick="toggleMapLayer()">切換街道圖</button>
       <button onclick="focusTaiwan()">台灣周邊</button>
       <button onclick="focusGlobal()">全球視角</button>
     </div>
@@ -322,11 +331,52 @@
       worldCopyJump: true
     });
 
-    // 改用免 API Key 的 OpenStreetMap 圖磚
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap | 資料: USGS',
-      maxZoom: 18
-    }).addTo(map);
+    // 真實衛星地圖（Esri World Imagery + 國界地名標註，免 API Key）
+    const satelliteImagery = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      {
+        attribution: 'Tiles &copy; Esri | 資料: USGS',
+        maxZoom: 18
+      }
+    );
+
+    const satelliteLabels = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+      {
+        maxZoom: 18,
+        pane: 'overlayPane'
+      }
+    );
+
+    const satelliteGroup = L.layerGroup([satelliteImagery, satelliteLabels]);
+
+    // 標準彩色街道地圖（OpenStreetMap，免 API Key）
+    const streetLayer = L.tileLayer(
+      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      {
+        attribution: '&copy; OpenStreetMap | 資料: USGS',
+        maxZoom: 18
+      }
+    );
+
+    // 預設使用真實衛星地圖
+    let currentMode = 'satellite';
+    satelliteGroup.addTo(map);
+
+    function toggleMapLayer() {
+      const btn = document.getElementById('btn-layer');
+      if (currentMode === 'satellite') {
+        map.removeLayer(satelliteGroup);
+        streetLayer.addTo(map);
+        currentMode = 'street';
+        btn.textContent = '切換衛星圖';
+      } else {
+        map.removeLayer(streetLayer);
+        satelliteGroup.addTo(map);
+        currentMode = 'satellite';
+        btn.textContent = '切換街道圖';
+      }
+    }
 
     const markerLayer = L.layerGroup().addTo(map);
     const markerMap = new Map();
@@ -435,10 +485,10 @@
         const marker = L.circleMarker([lat, lng], {
           radius: style.radius,
           fillColor: style.color,
-          color: tsunami === 1 ? '#ffffff' : style.color,
-          weight: tsunami === 1 ? 2.5 : 1,
-          opacity: 0.9,
-          fillOpacity: 0.7
+          color: '#ffffff',
+          weight: tsunami === 1 ? 3 : 1.5,
+          opacity: 0.95,
+          fillOpacity: 0.8
         });
 
         const popupHtml = `
@@ -485,10 +535,12 @@
       listEl.appendChild(fragment);
     }
 
-    // 註冊 Service Worker
+    // 註冊 Service Worker 並主動檢查更新
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
-        navigator.serviceWorker.register('./sw.js').catch(() => {});
+        navigator.serviceWorker.register('./sw.js').then(reg => {
+          reg.update().catch(() => {});
+        }).catch(() => {});
       });
     }
 
