@@ -1,4 +1,4 @@
-const CACHE_NAME = 'global-quake-v6';
+const CACHE_NAME = 'global-quake-v7';
 const STATIC_ASSETS = [
   './',
   './index.html',
@@ -28,6 +28,7 @@ self.addEventListener('fetch', event => {
 
   if (
     url.includes('earthquake.usgs.gov') ||
+    url.includes('opendata.cwa.gov.tw') ||
     url.includes('arcgisonline.com') ||
     url.includes('tile.openstreetmap.org') ||
     url.includes('tectonicplates')

@@ -19,6 +19,7 @@
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #38bdf8;
+      --cwa: #10b981;
       --mag-micro: #38bdf8;
       --mag-minor: #4ade80;
       --mag-low: #facc15;
@@ -64,8 +65,15 @@
     .title-group {
       display: flex;
       align-items: center;
-      gap: 7px;
+      gap: 6px;
       flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .top-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
     }
 
     h1 {
@@ -103,7 +111,7 @@
       display: none;
     }
 
-    select, button {
+    select, button, input {
       background: var(--panel);
       color: var(--text);
       border: 1px solid var(--border);
@@ -128,6 +136,11 @@
     .btn-accent {
       border-color: var(--accent);
       color: var(--accent);
+    }
+
+    .btn-cwa-on {
+      border-color: var(--cwa);
+      color: #6ee7b7;
     }
 
     #map-wrapper {
@@ -213,14 +226,8 @@
     }
 
     @keyframes quakePulse {
-      0% {
-        transform: scale(0.35);
-        opacity: 0.95;
-      }
-      100% {
-        transform: scale(2.4);
-        opacity: 0;
-      }
+      0% { transform: scale(0.35); opacity: 0.95; }
+      100% { transform: scale(2.4); opacity: 0; }
     }
 
     .list-header {
@@ -321,6 +328,27 @@
       flex-shrink: 0;
     }
 
+    .tag-cwa {
+      background: rgba(16, 185, 129, 0.2);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      flex-shrink: 0;
+    }
+
+    .tag-intensity {
+      background: rgba(250, 204, 21, 0.18);
+      color: #fde047;
+      border: 1px solid rgba(250, 204, 21, 0.4);
+      font-size: 10px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
     .quake-place {
       font-size: 13px;
       font-weight: 600;
@@ -380,6 +408,63 @@
       font-weight: 600;
     }
 
+    /* 設定彈窗 */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.72);
+      backdrop-filter: blur(4px);
+      z-index: 2000;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+    }
+
+    .modal-backdrop.open {
+      display: flex;
+    }
+
+    .modal-card {
+      width: 100%;
+      max-width: 400px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0 0 8px;
+    }
+
+    .modal-desc {
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.55;
+      margin: 0 0 12px;
+    }
+
+    .modal-input {
+      width: 100%;
+      padding: 10px 12px;
+      font-size: 13px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      margin-bottom: 12px;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
     /* Leaflet Popup Dark Theme */
     .leaflet-popup-content-wrapper, .leaflet-popup-tip {
       background: var(--panel);
@@ -414,10 +499,13 @@
     <div class="top-row">
       <div class="title-group">
         <h1>全球地震</h1>
-        <span class="version-badge">v2.0</span>
+        <span class="version-badge">v2.1</span>
         <span id="status" class="status-text">載入中...</span>
       </div>
-      <button id="btn-refresh" class="btn-accent" onclick="fetchQuakes()">更新</button>
+      <div class="top-actions">
+        <button id="btn-settings" onclick="openSettings()">設定</button>
+        <button id="btn-refresh" class="btn-accent" onclick="fetchQuakes()">更新</button>
+      </div>
     </div>
     <div class="controls">
       <select id="time-select" onchange="fetchQuakes()">
@@ -469,14 +557,30 @@
   </div>
 
   <div id="quake-list">
-    <div class="empty-msg">正在抓取 USGS 即時資料...</div>
+    <div class="empty-msg">正在抓取即時資料...</div>
+  </div>
+
+  <!-- 氣象署 API 設定彈窗 -->
+  <div id="settings-modal" class="modal-backdrop" onclick="if(event.target===this) closeSettings()">
+    <div class="modal-card">
+      <h2 class="modal-title">中央氣象署（CWA）雙來源設定</h2>
+      <p class="modal-desc">
+        填入免費的氣象署開放資料授權碼（格式如 CWA-XXXX...），即可同時抓取台灣「顯著有感＋小區域有感」地震，並自動剔除與 USGS 重複的紀錄。授權碼只會存在你的手機本機。
+      </p>
+      <input id="cwa-key-input" class="modal-input" type="text" placeholder="貼上 CWA 授權碼（留空則僅使用 USGS）" autocomplete="off" />
+      <div class="modal-actions">
+        <button onclick="clearCwaKey()">清除</button>
+        <button onclick="closeSettings()">取消</button>
+        <button class="btn-accent" onclick="saveCwaKey()">儲存並更新</button>
+      </div>
+    </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
-    // 基準座標（預設台灣中心，供距離計算用）
     const REF_LAT = 23.8;
     const REF_LNG = 121.0;
+    const CWA_KEY_STORAGE = 'cwa_api_key_v1';
 
     // 常見國家、島嶼與海域中英對照表
     const REGION_DICT = [
@@ -512,7 +616,6 @@
       if (!place) return '';
       for (const [en, zh] of REGION_DICT) {
         if (en.length <= 2) {
-          // 縮寫（如 CA）需精準比對結尾，避免誤判
           if (place.endsWith(', ' + en) || place.endsWith(' ' + en)) return zh;
         } else if (place.toLowerCase().includes(en.toLowerCase())) {
           return zh;
@@ -521,7 +624,6 @@
       return '';
     }
 
-    // Haversine 球面距離計算（公里）
     function calcDistanceKm(lat1, lng1, lat2, lng2) {
       const R = 6371;
       const toRad = d => d * Math.PI / 180;
@@ -532,7 +634,47 @@
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
-    // 初始化地圖（啟用 preferCanvas，顯示數千筆微震也不會卡頓）
+    // 設定彈窗邏輯
+    function getCwaKey() {
+      try { return (localStorage.getItem(CWA_KEY_STORAGE) || '').trim(); } catch (e) { return ''; }
+    }
+
+    function updateSettingsBtnState() {
+      const btn = document.getElementById('btn-settings');
+      const hasKey = !!getCwaKey();
+      btn.textContent = hasKey ? '氣象署✓' : '設定';
+      btn.classList.toggle('btn-cwa-on', hasKey);
+    }
+
+    function openSettings() {
+      document.getElementById('cwa-key-input').value = getCwaKey();
+      document.getElementById('settings-modal').classList.add('open');
+    }
+
+    function closeSettings() {
+      document.getElementById('settings-modal').classList.remove('open');
+    }
+
+    function saveCwaKey() {
+      const val = document.getElementById('cwa-key-input').value.trim();
+      try {
+        if (val) localStorage.setItem(CWA_KEY_STORAGE, val);
+        else localStorage.removeItem(CWA_KEY_STORAGE);
+      } catch (e) {}
+      updateSettingsBtnState();
+      closeSettings();
+      fetchQuakes();
+    }
+
+    function clearCwaKey() {
+      document.getElementById('cwa-key-input').value = '';
+      try { localStorage.removeItem(CWA_KEY_STORAGE); } catch (e) {}
+      updateSettingsBtnState();
+      closeSettings();
+      fetchQuakes();
+    }
+
+    // 初始化地圖
     const map = L.map('map', {
       center: [REF_LAT, REF_LNG],
       zoom: 4,
@@ -544,10 +686,9 @@
     map.createPane('platesPane');
     map.getPane('platesPane').style.zIndex = 380;
 
-    // 真實衛星地圖（Esri World Imagery + 國界地名標註）
     const satelliteImagery = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      { attribution: 'Tiles &copy; Esri | 板塊: PB2002 | 資料: USGS', maxZoom: 18 }
+      { attribution: 'Tiles &copy; Esri | 板塊: PB2002 | 資料: USGS / CWA', maxZoom: 18 }
     );
     const satelliteLabels = L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
@@ -555,14 +696,13 @@
     );
     const satelliteGroup = L.layerGroup([satelliteImagery, satelliteLabels]);
 
-    // 標準彩色街道地圖（OpenStreetMap）
     const streetLayer = L.tileLayer(
       'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      { attribution: '&copy; OpenStreetMap | 板塊: PB2002 | 資料: USGS', maxZoom: 18 }
+      { attribution: '&copy; OpenStreetMap | 板塊: PB2002 | 資料: USGS / CWA', maxZoom: 18 }
     );
 
     let currentMode = 'satellite';
-    let colorMode = 'mag'; // 'mag' 或 'depth'
+    let colorMode = 'mag';
     let boundsFilterOn = false;
     let autoRefreshTimer = null;
 
@@ -733,20 +873,12 @@
     let renderedListCount = 0;
     const LIST_PAGE_SIZE = 100;
 
-    // 移動或縮放地圖時，若開啟「只看畫面內」則即時更新下方清單
     map.on('moveend zoomend', () => {
-      if (boundsFilterOn) {
-        applyFilterAndRenderList();
-      }
+      if (boundsFilterOn) applyFilterAndRenderList();
     });
 
-    function focusTaiwan() {
-      map.flyTo([REF_LAT, REF_LNG], 6, { duration: 0.9 });
-    }
-
-    function focusGlobal() {
-      map.flyTo([20, 130], 2, { duration: 0.9 });
-    }
+    function focusTaiwan() { map.flyTo([REF_LAT, REF_LNG], 6, { duration: 0.9 }); }
+    function focusGlobal() { map.flyTo([20, 130], 2, { duration: 0.9 }); }
 
     function getMagStyle(mag) {
       if (mag === null || mag < 1.0) return { color: '#38bdf8', class: 'mag-micro', radius: 3.5 };
@@ -786,6 +918,13 @@
       return `${diffDay} 天前`;
     }
 
+    function getTimeWindowMs(timeVal) {
+      if (timeVal === 'hour') return 60 * 60 * 1000;
+      if (timeVal === 'day') return 24 * 60 * 60 * 1000;
+      if (timeVal === 'week') return 7 * 24 * 60 * 60 * 1000;
+      return 30 * 24 * 60 * 60 * 1000;
+    }
+
     function getFeedUrl(timeVal, magVal) {
       if (magVal === 'all') {
         return `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_${timeVal}.geojson`;
@@ -798,60 +937,188 @@
       return `https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/${feedMag}_${timeVal}.geojson`;
     }
 
-    function enrichFeatures(rawFeatures) {
+    // 震度排序權重，用來找出該場地震的最大震度
+    const INTENSITY_RANK = {
+      '1級': 1, '2級': 2, '3級': 3, '4級': 4,
+      '5弱': 5, '5強': 6, '6弱': 7, '6強': 8, '7級': 9
+    };
+
+    function extractMaxIntensity(eq) {
+      const areas = eq.Intensity && eq.Intensity.ShakingArea;
+      if (!Array.isArray(areas) || areas.length === 0) return '';
+      let best = '';
+      let bestRank = 0;
+      for (const a of areas) {
+        const val = a.AreaIntensity || '';
+        const rank = INTENSITY_RANK[val] || 0;
+        if (rank > bestRank) {
+          bestRank = rank;
+          best = val;
+        }
+      }
+      return best;
+    }
+
+    // 抓取中央氣象署（顯著有感 E-A0015-001 + 小區域有感 E-A0016-001）
+    async function fetchCwaQuakes(apiKey, timeVal, magVal) {
+      if (!apiKey) return { ok: false, features: [] };
+      const endpoints = [
+        `https://opendata.cwa.gov.tw/api/v1/rest/datastore/E-A0015-001?Authorization=${encodeURIComponent(apiKey)}&limit=50`,
+        `https://opendata.cwa.gov.tw/api/v1/rest/datastore/E-A0016-001?Authorization=${encodeURIComponent(apiKey)}&limit=50`
+      ];
+
+      const cutoff = Date.now() - getTimeWindowMs(timeVal);
+      const minMag = (magVal === 'all') ? null : parseFloat(magVal);
+      const seenKeys = new Set();
+      const results = [];
+      let anySuccess = false;
+
+      const responses = await Promise.allSettled(endpoints.map(u => fetch(u).then(r => r.ok ? r.json() : Promise.reject(r.status))));
+
+      for (const res of responses) {
+        if (res.status !== 'fulfilled' || !res.value || !res.value.records || !Array.isArray(res.value.records.Earthquake)) {
+          continue;
+        }
+        anySuccess = true;
+        for (const eq of res.value.records.Earthquake) {
+          const info = eq.EarthquakeInfo || {};
+          const epi = info.Epicenter || {};
+          const magObj = info.EarthquakeMagnitude || {};
+
+          const originStr = info.OriginTime || '';
+          const timeMs = originStr ? Date.parse(originStr.replace(' ', 'T') + '+08:00') : NaN;
+          const lat = parseFloat(epi.EpicenterLatitude);
+          const lng = parseFloat(epi.EpicenterLongitude);
+          const depth = parseFloat(info.FocalDepth);
+          const mag = parseFloat(magObj.MagnitudeValue);
+
+          if (isNaN(timeMs) || isNaN(lat) || isNaN(lng) || timeMs < cutoff) continue;
+          if (minMag !== null && (isNaN(mag) || mag < minMag)) continue;
+
+          const dedupKey = `${eq.EarthquakeNo || ''}_${originStr}`;
+          if (seenKeys.has(dedupKey)) continue;
+          seenKeys.add(dedupKey);
+
+          const distKm = Math.round(calcDistanceKm(REF_LAT, REF_LNG, lat, lng));
+          results.push({
+            type: 'Feature',
+            id: `cwa_${eq.EarthquakeNo || timeMs}_${lat.toFixed(2)}`,
+            _id: `cwa_${eq.EarthquakeNo || timeMs}_${lat.toFixed(2)}`,
+            _source: 'CWA',
+            _distKm: distKm,
+            _regionZh: '',
+            _maxIntensity: extractMaxIntensity(eq),
+            _reportContent: eq.ReportContent || '',
+            geometry: {
+              type: 'Point',
+              coordinates: [lng, lat, isNaN(depth) ? null : depth]
+            },
+            properties: {
+              mag: isNaN(mag) ? null : mag,
+              place: epi.Location || '台灣周邊',
+              time: timeMs,
+              tsunami: 0,
+              url: eq.Web || ''
+            }
+          });
+        }
+      }
+
+      return { ok: anySuccess, features: results };
+    }
+
+    function enrichUsgsFeatures(rawFeatures) {
       return rawFeatures.map((f, idx) => {
-        const [lng, lat, depth] = f.geometry.coordinates;
+        const [lng, lat] = f.geometry.coordinates;
         const distKm = Math.round(calcDistanceKm(REF_LAT, REF_LNG, lat, lng));
         const regionZh = getChineseRegion(f.properties.place);
         return {
           ...f,
-          _id: f.id || `q_${idx}`,
+          _id: f.id || `usgs_${idx}`,
+          _source: 'USGS',
           _distKm: distKm,
-          _regionZh: regionZh
+          _regionZh: regionZh,
+          _maxIntensity: '',
+          _reportContent: ''
         };
       });
+    }
+
+    // 多來源合併與重複剔除（時間差 <= 90 秒 且 震央距離 <= 60 公里 視為同一場，優先保留氣象署）
+    function mergeAndDeduplicate(cwaList, usgsList) {
+      if (cwaList.length === 0) return usgsList;
+      const merged = [...cwaList];
+
+      for (const u of usgsList) {
+        const uTime = u.properties.time;
+        const [uLng, uLat] = u.geometry.coordinates;
+
+        const isDuplicate = cwaList.some(c => {
+          if (Math.abs(c.properties.time - uTime) > 90 * 1000) return false;
+          const [cLng, cLat] = c.geometry.coordinates;
+          return calcDistanceKm(cLat, cLng, uLat, uLng) <= 60;
+        });
+
+        if (!isDuplicate) {
+          merged.push(u);
+        }
+      }
+      return merged;
     }
 
     async function fetchQuakes() {
       const timeVal = document.getElementById('time-select').value;
       const magVal = document.getElementById('mag-select').value;
       const statusEl = document.getElementById('status');
-      const cacheKey = `quake_cache_${timeVal}_${magVal}`;
+      const cacheKey = `quake_cache_v21_${timeVal}_${magVal}`;
+      const cwaKey = getCwaKey();
 
       statusEl.textContent = '更新中...';
 
-      try {
-        const url = getFeedUrl(timeVal, magVal);
-        const res = await fetch(url);
-        if (!res.ok) throw new Error('Network error');
-        const data = await res.json();
-
-        let features;
-        if (magVal === 'all') {
-          features = data.features;
-        } else {
+      const usgsPromise = fetch(getFeedUrl(timeVal, magVal))
+        .then(res => res.ok ? res.json() : Promise.reject(res.status))
+        .then(data => {
+          if (magVal === 'all') return enrichUsgsFeatures(data.features);
           const minMag = parseFloat(magVal);
-          features = data.features.filter(f => f.properties.mag !== null && f.properties.mag >= minMag);
-        }
+          return enrichUsgsFeatures(data.features.filter(f => f.properties.mag !== null && f.properties.mag >= minMag));
+        });
+
+      const cwaPromise = fetchCwaQuakes(cwaKey, timeVal, magVal);
+
+      const [usgsRes, cwaRes] = await Promise.allSettled([usgsPromise, cwaPromise]);
+      const usgsOk = usgsRes.status === 'fulfilled';
+      const cwaOk = cwaRes.status === 'fulfilled' && cwaRes.value.ok;
+
+      if (usgsOk || cwaOk) {
+        const usgsList = usgsOk ? usgsRes.value : [];
+        const cwaList = cwaOk ? cwaRes.value.features : [];
+        const combined = mergeAndDeduplicate(cwaList, usgsList);
 
         try {
           localStorage.setItem(cacheKey, JSON.stringify({
             savedAt: Date.now(),
-            features: features.slice(0, 300)
+            features: combined.slice(0, 300)
           }));
         } catch (e) {}
 
-        allFeatures = enrichFeatures(features);
+        allFeatures = combined;
         renderMapMarkers(allFeatures);
         applyFilterAndRenderList();
-        statusEl.textContent = `更新於 ${formatTWTime(Date.now()).split(' ')[1]}`;
-      } catch (err) {
+
+        const timeStr = formatTWTime(Date.now()).split(' ')[1];
+        if (cwaKey && cwaOk) {
+          statusEl.textContent = `雙源更新 ${timeStr}`;
+        } else if (cwaKey && !cwaOk) {
+          statusEl.textContent = `僅 USGS ${timeStr}（氣象署授權碼異常）`;
+        } else {
+          statusEl.textContent = `更新於 ${timeStr}`;
+        }
+      } else {
         let cached = null;
         try { cached = localStorage.getItem(cacheKey); } catch (e) {}
-
         if (cached) {
           const parsed = JSON.parse(cached);
-          allFeatures = enrichFeatures(parsed.features);
+          allFeatures = parsed.features;
           renderMapMarkers(allFeatures);
           applyFilterAndRenderList();
           statusEl.textContent = `離線快取 (${formatRelativeTime(parsed.savedAt)})`;
@@ -880,31 +1147,31 @@
         const magStyle = getMagStyle(mag);
         const fillColor = (colorMode === 'mag') ? magStyle.color : getDepthColor(depth);
         const id = f._id;
+        const isCwa = f._source === 'CWA';
 
         const marker = L.circleMarker([lat, lng], {
           radius: magStyle.radius,
           fillColor: fillColor,
-          color: tsunami === 1 ? '#ffffff' : 'rgba(255,255,255,0.75)',
-          weight: tsunami === 1 ? 2.5 : (mag !== null && mag >= 4.0 ? 1.2 : 0.6),
-          opacity: 0.9,
-          fillOpacity: 0.8
+          color: isCwa ? '#6ee7b7' : (tsunami === 1 ? '#ffffff' : 'rgba(255,255,255,0.75)'),
+          weight: (tsunami === 1 || isCwa) ? 2.2 : (mag !== null && mag >= 4.0 ? 1.2 : 0.6),
+          opacity: 0.95,
+          fillOpacity: 0.82
         });
 
-        const regionPrefix = f._regionZh ? `[${f._regionZh}] ` : '';
+        const prefix = isCwa ? '[氣象署] ' : (f._regionZh ? `[${f._regionZh}] ` : '');
         const popupHtml = `
-          <div class="popup-title">M ${magText}｜${regionPrefix}${place || '未知地點'}</div>
+          <div class="popup-title">M ${magText}｜${prefix}${place || '未知地點'}</div>
           <div>時間：${formatTWTime(time)} (${formatRelativeTime(time)})</div>
-          <div>深度：${depthText}</div>
+          <div>深度：${depthText}${f._maxIntensity ? `｜最大震度：${f._maxIntensity}` : ''}</div>
           <div>距台灣：約 ${f._distKm.toLocaleString()} km</div>
           <div>座標：${lat.toFixed(2)}, ${lng.toFixed(2)}</div>
           ${tsunami === 1 ? '<div style="margin-top:4px;"><span class="tag-tsunami">海嘯警報</span></div>' : ''}
-          ${url ? `<a class="popup-link" href="${url}" target="_blank" rel="noopener">USGS 詳細報告 →</a>` : ''}
+          ${url ? `<a class="popup-link" href="${url}" target="_blank" rel="noopener">${isCwa ? '氣象署詳細報告 →' : 'USGS 詳細報告 →'}</a>` : ''}
         `;
         marker.bindPopup(popupHtml);
         marker.addTo(markerLayer);
         markerMap.set(id, { marker, lat, lng });
 
-        // 過去 1 小時內最新地震加上雷達波紋動畫（限制最多 30 個避免過度耗能）
         if (now - time <= oneHourMs && pulseLayer.getLayers().length < 30) {
           const size = Math.max(24, magStyle.radius * 3.2);
           const pulseIcon = L.divIcon({
@@ -922,7 +1189,6 @@
       const sortVal = document.getElementById('sort-select').value;
       let list = [...allFeatures];
 
-      // 只看地圖畫面內
       if (boundsFilterOn) {
         const bounds = map.getBounds();
         list = list.filter(f => {
@@ -933,7 +1199,6 @@
         });
       }
 
-      // 排序
       if (sortVal === 'mag') {
         list.sort((a, b) => (b.properties.mag ?? -9) - (a.properties.mag ?? -9));
       } else if (sortVal === 'dist') {
@@ -970,6 +1235,11 @@
       const depthText = depth !== null ? `${depth.toFixed(1)} km` : '未知';
       const style = getMagStyle(mag);
       const isRecent = (Date.now() - time) <= 60 * 60 * 1000;
+      const isCwa = f._source === 'CWA';
+
+      const badgeHtml = isCwa
+        ? '<span class="tag-cwa">氣象署</span>'
+        : (f._regionZh ? `<span class="tag-region">${f._regionZh}</span>` : '');
 
       const item = document.createElement('div');
       item.className = 'quake-item';
@@ -977,11 +1247,12 @@
         <div class="mag-badge ${style.class}">${magText}</div>
         <div class="quake-info">
           <div class="quake-place-row">
-            ${f._regionZh ? `<span class="tag-region">${f._regionZh}</span>` : ''}
+            ${badgeHtml}
             <div class="quake-place">${place || '未知地點'}</div>
           </div>
           <div class="quake-meta">
             ${isRecent ? '<span class="tag-new">1小時內</span>' : ''}
+            ${f._maxIntensity ? `<span class="tag-intensity">最大震度 ${f._maxIntensity}</span>` : ''}
             <span>${formatRelativeTime(time)}</span>
             <span>深度 ${depthText}</span>
             <span>距台 ${f._distKm.toLocaleString()}km</span>
@@ -1028,7 +1299,6 @@
       }
     }
 
-    // 註冊 Service Worker 並主動檢查更新
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
         navigator.serviceWorker.register('./sw.js').then(reg => {
@@ -1037,7 +1307,7 @@
       });
     }
 
-    // 初始化圖例、板塊與地震資料
+    updateSettingsBtnState();
     updateLegend();
     loadTectonicPlates();
     fetchQuakes();
